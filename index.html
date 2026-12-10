@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Standing Wave Ratio Simulator</title>
+<style>
+  :root{
+    --bg:#0c1016; --panel:#141a22; --panel2:#1a212b; --line:#2a333f; --fg:#e6edf3; --mut:#8b98a8;
+    --inc:#58a6ff; --ref:#ff7b72; --tot:#f2cc60; --env:#d6dde6; --cur:#7ee787; --acc:#c4a7ff; --warn:#ffb454;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font:13px/1.4 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{display:flex;align-items:baseline;gap:16px;padding:12px 18px;border-bottom:1px solid var(--line)}
+  header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.3px}
+  header span{color:var(--mut)}
+  .app{display:grid;grid-template-columns:310px 1fr;min-height:calc(100% - 46px)}
+  aside{border-right:1px solid var(--line);padding:12px 14px;overflow-y:auto;background:var(--panel)}
+  main{padding:14px 16px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:8px 10px 10px}
+  legend{color:var(--acc);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.8px;padding:0 4px}
+  label{display:block;color:var(--mut);margin:6px 0 3px;font-size:12px}
+  .row{display:flex;gap:6px;align-items:center}
+  input[type=number],select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:5px;
+    padding:5px 6px;font:inherit;width:100%;min-width:0}
+  input[type=number]:focus,select:focus{outline:1px solid var(--acc)}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .row select.unit{width:76px;flex:none}
+  .btns{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:4px 8px;
+    font:inherit;font-size:12px;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  .checks label{display:flex;align-items:center;gap:6px;color:var(--fg);margin:4px 0;cursor:pointer}
+  .sw{display:inline-block;width:14px;height:3px;border-radius:2px}
+  .note{color:var(--mut);font-size:11px;margin-top:6px}
+  .hidden{display:none!important}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;position:relative}
+  #mainWrap{height:440px}
+  canvas{display:block;width:100%;height:100%}
+  #banner{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#3a2a10;color:var(--warn);
+    border:1px solid #6b4a14;border-radius:6px;padding:4px 10px;font-size:12px;pointer-events:none;white-space:nowrap}
+  #tip{position:absolute;pointer-events:none;background:rgba(12,16,22,.94);border:1px solid var(--line);border-radius:6px;
+    padding:6px 8px;font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;display:none;z-index:2}
+  .lower{display:grid;grid-template-columns:1fr 330px;gap:14px}
+  .readouts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:1px;background:var(--line);
+    border-radius:10px;overflow:hidden;border:1px solid var(--line);align-self:start}
+  .ro{background:var(--panel);padding:8px 10px}
+  .ro .k{color:var(--mut);font-size:11px}
+  .ro .v{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+  .ro.hl .v{color:var(--tot);font-size:16px;font-weight:600}
+  #smithWrap{height:330px}
+  .smithLbl{position:absolute;left:10px;top:8px;color:var(--mut);font-size:11px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);font-size:11px;padding:0 4px}
+  @media (max-width:1000px){.app{grid-template-columns:1fr}.lower{grid-template-columns:1fr}aside{border-right:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Standing Wave Ratio Simulator</h1>
+  <span>Transmission line · coax · twin-lead · rectangular waveguide (TE<sub>10</sub>)</span>
+</header>
+
+<div class="app">
+<aside>
+  <fieldset>
+    <legend>Transmission line</legend>
+    <label for="lineType">Type</label>
+    <select id="lineType">
+      <option value="coax">Coaxial cable</option>
+      <option value="twin">Twin-lead / ladder line</option>
+      <option value="wg">Rectangular waveguide</option>
+    </select>
+
+    <div class="tlOnly">
+      <label for="preset">Preset</label>
+      <select id="preset"></select>
+      <div class="row">
+        <div style="flex:1"><label for="z0">Z<sub>0</sub> (Ω)</label><input id="z0" type="number" min="1" step="1"></div>
+        <div style="flex:1"><label for="vf">Velocity factor</label><input id="vf" type="number" min="0.05" max="1" step="0.01"></div>
+      </div>
+    </div>
+
+    <div class="wgOnly hidden">
+      <label for="wgPreset">Waveguide size</label>
+      <select id="wgPreset"></select>
+      <label for="wgA">Broad wall width a (mm)</label>
+      <input id="wgA" type="number" min="0.5" step="0.01">
+      <div class="note" id="wgInfo"></div>
+    </div>
+
+    <label for="loss">Attenuation (dB / 100 m)</label>
+    <input id="loss" type="number" min="0" step="0.5" value="0">
+    <div class="note">Matched-line loss at the operating frequency. 0 = lossless.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Frequency</legend>
+    <div class="row">
+      <input id="freqNum" type="number" min="0" step="any">
+      <select id="freqUnit" class="unit">
+        <option value="1e3">kHz</option><option value="1e6">MHz</option><option value="1e9">GHz</option>
+      </select>
+    </div>
+    <input id="freqSlider" type="range" min="0" max="1000" step="1">
+  </fieldset>
+
+  <fieldset>
+    <legend>Line length</legend>
+    <div class="row">
+      <input id="lenNum" type="number" min="0" step="any">
+      <select id="lenUnit" class="unit">
+        <option value="1e-3">mm</option><option value="1e-2">cm</option><option value="1">m</option>
+      </select>
+    </div>
+    <input id="lenSlider" type="range" min="0" max="1000" step="1">
+    <div class="btns" id="lenBtns">
+      <button data-q="1">λ/4</button><button data-q="2">λ/2</button><button data-q="3">3λ/4</button>
+      <button data-q="4">λ</button><button data-q="6">1½λ</button>
+      <button data-d="-0.5">−λ/8</button><button data-d="0.5">+λ/8</button>
+    </div>
+    <div class="note">λ here is the wavelength <em>on the line</em> (λ<sub>g</sub> in waveguide).</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Termination</legend>
+    <select id="term">
+      <option value="short">Short circuit</option>
+      <option value="open">Open circuit</option>
+      <option value="matched">Matched load (Z<sub>L</sub> = Z<sub>0</sub>)</option>
+      <option value="r">Resistive load</option>
+      <option value="z">Complex load R + jX</option>
+      <option value="ant">Antenna / radiator (dipole model)</option>
+    </select>
+    <div class="termR termZ hidden">
+      <label for="rL">Resistance R (Ω)</label><input id="rL" type="number" min="0" step="1" value="100">
+    </div>
+    <div class="termZ hidden">
+      <label for="xL">Reactance X (Ω, + inductive)</label><input id="xL" type="number" step="1" value="50">
+    </div>
+    <div class="termAnt hidden">
+      <div class="row">
+        <div style="flex:1"><label for="antF0">Resonant at (MHz)</label><input id="antF0" type="number" min="0.001" step="any" value="100"></div>
+        <div style="flex:1"><label for="antRr">R<sub>rad</sub> (Ω)</label><input id="antRr" type="number" min="0.1" step="1" value="73"></div>
+      </div>
+      <div class="btns"><button id="antTune">Tune to current frequency</button></div>
+      <div class="note">Series-RLC approximation of a half-wave dipole (Q ≈ 8): Z = R<sub>rad</sub>(f/f₀)² + jR<sub>rad</sub>Q(f/f₀ − f₀/f).</div>
+    </div>
+    <div class="note" id="termNote"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Display</legend>
+    <div class="checks">
+      <label><input type="checkbox" id="showInc" checked><span class="sw" style="background:var(--inc)"></span>Incident (forward) wave</label>
+      <label><input type="checkbox" id="showRef" checked><span class="sw" style="background:var(--ref)"></span>Reflected wave</label>
+      <label><input type="checkbox" id="showTot" checked><span class="sw" style="background:var(--tot)"></span>Total voltage (instantaneous)</label>
+      <label><input type="checkbox" id="showEnv" checked><span class="sw" style="background:var(--env)"></span>|V| envelope (standing wave)</label>
+      <label><input type="checkbox" id="showCur"><span class="sw" style="background:var(--cur)"></span>|I|·Z<sub>0</sub> envelope</label>
+      <label><input type="checkbox" id="showGrid" checked><span class="sw" style="background:#4a5566"></span>λ/4 markers from load</label>
+    </div>
+    <label for="bandMode">Line shading</label>
+    <select id="bandMode">
+      <option value="inst">Instantaneous voltage (±)</option>
+      <option value="env">Voltage envelope |V|</option>
+      <option value="none">None</option>
+    </select>
+    <label for="speed">Animation speed</label>
+    <div class="row">
+      <button id="playBtn" style="flex:none;width:64px">Pause</button>
+      <input id="speed" type="range" min="0.05" max="2" step="0.05" value="0.5">
+    </div>
+  </fieldset>
+</aside>
+
+<main>
+  <div class="card" id="mainWrap">
+    <canvas id="main"></canvas>
+    <div id="banner" class="hidden"></div>
+    <div id="tip"></div>
+  </div>
+  <div class="legend">
+    <span>Source at left is assumed matched to Z<sub>0</sub> (no re-reflection). Amplitudes normalised to the incident wave at the source.</span>
+    <span>Hover the plot to probe |V|, |I|, local impedance and Γ.</span>
+  </div>
+  <div class="lower">
+    <div class="readouts" id="readouts"></div>
+    <div class="card" id="smithWrap">
+      <canvas id="smith"></canvas>
+      <div class="smithLbl">Smith chart · Γ along the line (load → source)</div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- constants & complex math
+const C0 = 299792458, ETA0 = 376.730313668, NP2DB = 8.685889638;
+const cx = (re, im = 0) => ({ re, im });
+const cadd = (a, b) => cx(a.re + b.re, a.im + b.im);
+const csub = (a, b) => cx(a.re - b.re, a.im - b.im);
+const cmul = (a, b) => cx(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+const cdiv = (a, b) => { const d = b.re * b.re + b.im * b.im; return cx((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d); };
+const cexp = a => { const m = Math.exp(a.re); return cx(m * Math.cos(a.im), m * Math.sin(a.im)); };
+const cabs = a => Math.hypot(a.re, a.im);
+const carg = a => Math.atan2(a.im, a.re);
+
+// ---------------------------------------------------------------- presets
+const TL_PRESETS = {
+  coax: [
+    ["RG-58 (50 Ω, solid PE)", 50, 0.66], ["RG-213 (50 Ω, solid PE)", 50, 0.66], ["LMR-400 (50 Ω, foam)", 50, 0.85],
+    ["RG-6 (75 Ω, foam)", 75, 0.82], ["Air-dielectric (50 Ω)", 50, 1.0], ["Custom", null, null]
+  ],
+  twin: [
+    ["300 Ω TV twin-lead", 300, 0.82], ["450 Ω window line", 450, 0.91], ["600 Ω open-wire", 600, 0.98], ["Custom", null, null]
+  ]
+};
+const WG_PRESETS = [
+  ["WR-430 (L-band)", 109.22], ["WR-284 (S-band)", 72.136], ["WR-187 (C-band)", 47.549], ["WR-137 (C-band)", 34.849],
+  ["WR-90 (X-band)", 22.86], ["WR-62 (Ku-band)", 15.799], ["WR-42 (K-band)", 10.668], ["WR-28 (Ka-band)", 7.112], ["Custom", null]
+];
+
+// ---------------------------------------------------------------- DOM helpers & state
+const $ = id => document.getElementById(id);
+const S = { f: 100e6, L: 3, playing: true, phase: 0, hoverX: null };
+const F_MIN = 1e5, F_MAX = 1e11, L_MIN = 1e-3, L_MAX = 1e3;
+
+function fmtN(v, d = 4) {
+  if (!isFinite(v)) return "∞";
+  if (v === 0) return "0";
+  const a = Math.abs(v);
+  if (a >= 1e6 || a < 1e-3) return v.toExponential(d - 1);
+  return String(Number(v.toPrecision(d)));
+}
+function fmtF(f) {
+  if (f >= 1e9) return fmtN(f / 1e9) + " GHz";
+  if (f >= 1e6) return fmtN(f / 1e6) + " MHz";
+  if (f >= 1e3) return fmtN(f / 1e3) + " kHz";
+  return fmtN(f) + " Hz";
+}
+function fmtL(m) {
+  if (!isFinite(m)) return "∞";
+  const a = Math.abs(m);
+  if (a >= 1000) return fmtN(m / 1000) + " km";
+  if (a >= 1) return fmtN(m) + " m";
+  if (a >= 0.01) return fmtN(m * 100) + " cm";
+  return fmtN(m * 1000) + " mm";
+}
+function fmtZ(z) {
+  if (!z || !isFinite(z.re) || !isFinite(z.im) || Math.abs(z.re) > 1e9 || Math.abs(z.im) > 1e9) return "∞ (open)";
+  const r = Math.abs(z.re) < 5e-4 ? 0 : z.re, x = Math.abs(z.im) < 5e-4 ? 0 : z.im;
+  return `${fmtN(r, 4)} ${x < 0 ? "−" : "+"} j${fmtN(Math.abs(x), 4)} Ω`;
+}
+const fmtVSWR = s => (!isFinite(s) || s > 1e4) ? "∞" : fmtN(s, 4) + " : 1";
+
+// ---------------------------------------------------------------- UI setup
+function fillPresets() {
+  const t = $("lineType").value;
+  if (t !== "wg") {
+    $("preset").innerHTML = TL_PRESETS[t].map((p, i) => `<option value="${i}">${p[0]}</option>`).join("");
+    applyPreset();
+  }
+}
+function applyPreset() {
+  const t = $("lineType").value, p = TL_PRESETS[t][+$("preset").value];
+  if (p[1] != null) { $("z0").value = p[1]; $("vf").value = p[2]; }
+}
+$("wgPreset").innerHTML = WG_PRESETS.map((p, i) => `<option value="${i}">${p[0]}</option>`).join("");
+$("wgPreset").value = 4;
+$("wgA").value = WG_PRESETS[4][1];
+
+function setLineType() {
+  const wg = $("lineType").value === "wg";
+  document.querySelectorAll(".tlOnly").forEach(e => e.classList.toggle("hidden", wg));
+  document.querySelectorAll(".wgOnly").forEach(e => e.classList.toggle("hidden", !wg));
+  if (wg) { S.f = 10e9; S.L = 0.1; } else { fillPresets(); if (S.f > 5e9) { S.f = 100e6; S.L = 3; } }
+  if (wg) $("loss").value = 0;
+  $("term").querySelector('option[value="ant"]').textContent = wg ? "Horn antenna (radiator)" : "Antenna / radiator (dipole model)";
+  document.querySelectorAll(".termAnt").forEach(e => e.classList.toggle("hidden", $("term").value !== "ant" || wg));
+  syncFreqUI(); syncLenUI(); recompute();
+}
+function setTerm() {
+  const t = $("term").value;
+  document.querySelectorAll(".termR").forEach(e => e.classList.toggle("hidden", !(t === "r" || t === "z")));
+  document.querySelectorAll(".termZ").forEach(e => e.classList.toggle("hidden", t !== "z"));
+  document.querySelectorAll(".termAnt").forEach(e => e.classList.toggle("hidden", t !== "ant" || $("lineType").value === "wg"));
+  recompute();
+}
+
+// frequency / length with unit + log slider
+function bestUnit(v, units) { let u = units[0]; for (const x of units) if (v >= x * 0.9999) u = x; return u; }
+function syncFreqUI(fromUnit) {
+  if (!fromUnit) $("freqUnit").value = String(bestUnit(S.f, [1e3, 1e6, 1e9]).toExponential(0)).replace("e+", "e");
+  const u = +$("freqUnit").value;
+  $("freqNum").value = +(S.f / u).toPrecision(6);
+  $("freqSlider").value = Math.round(1000 * Math.log10(S.f / F_MIN) / Math.log10(F_MAX / F_MIN));
+}
+function syncLenUI(fromUnit) {
+  if (!fromUnit) {
+    const u = S.L < 0.01 ? "1e-3" : S.L < 1 ? "1e-2" : "1";
+    $("lenUnit").value = u;
+  }
+  const u = +$("lenUnit").value;
+  $("lenNum").value = +(S.L / u).toPrecision(6);
+  $("lenSlider").value = Math.round(1000 * Math.log10(S.L / L_MIN) / Math.log10(L_MAX / L_MIN));
+}
+
+// ---------------------------------------------------------------- physics model
+let M = null;
+function recompute() {
+  const type = $("lineType").value;
+  const f = S.f, L = S.L;
+  const lossDb = Math.max(0, +$("loss").value || 0);
+  const lambda0 = C0 / f;
+  const m = { type, f, L, lambda0, cutoff: false, fc: null };
+
+  if (type === "wg") {
+    const a = Math.max(0.1, +$("wgA").value || 22.86) / 1000;
+    m.fc = C0 / (2 * a);
+    $("wgInfo").innerHTML = `TE<sub>10</sub> cutoff f<sub>c</sub> = ${fmtF(m.fc)} · single-mode to ${fmtF(2 * m.fc)}`;
+    if (f <= m.fc) {
+      m.cutoff = true;
+      m.alphaC = (2 * Math.PI / lambda0) * Math.sqrt((m.fc / f) ** 2 - 1);
+    } else {
+      const k = Math.sqrt(1 - (m.fc / f) ** 2);
+      m.lambda = lambda0 / k; m.vp = C0 / k; m.Z0 = ETA0 / k;
+    }
+  } else {
+    m.Z0 = Math.max(0.1, +$("z0").value || 50);
+    m.vf = Math.min(1, Math.max(0.05, +$("vf").value || 0.66));
+    m.lambda = m.vf * lambda0; m.vp = m.vf * C0;
+  }
+
+  // termination
+  const term = $("term").value;
+  m.term = term;
+  let note = "";
+  if (!m.cutoff) {
+    let ZL = null, G;
+    if (term === "short") { ZL = cx(0); G = cx(-1); }
+    else if (term === "open") { ZL = null; G = cx(1); if (type === "wg") note = "Ideal open (|Γ| = 1). A real open-ended waveguide radiates, giving |Γ| ≈ 0.2–0.4."; }
+    else if (term === "matched") { ZL = cx(m.Z0); G = cx(0); }
+    else {
+      if (term === "r") ZL = cx(Math.max(0, +$("rL").value || 0));
+      else if (term === "z") ZL = cx(Math.max(0, +$("rL").value || 0), +$("xL").value || 0);
+      else if (type === "wg") { // horn radiator: well matched, small residual reflection
+        ZL = cx(m.Z0 * 1.1);
+        note = "Pyramidal horn modelled as a near-matched radiator (VSWR ≈ 1.1, Z_L = 1.1·Z₀).";
+      } else { // dipole antenna
+        const f0 = Math.max(1e-3, +$("antF0").value || 100) * 1e6, Rr = Math.max(0.1, +$("antRr").value || 73), Q = 8;
+        const u = f / f0;
+        ZL = cx(Rr * u * u, Rr * Q * (u - 1 / u));
+        note = `Antenna impedance at ${fmtF(f)}: ${fmtZ(ZL)}`;
+      }
+      G = cdiv(csub(ZL, cx(m.Z0)), cadd(ZL, cx(m.Z0)));
+    }
+    m.ZL = ZL; m.G = G;
+    m.alpha = lossDb / 100 / NP2DB;        // Np/m
+    m.beta = 2 * Math.PI / m.lambda;
+    m.gamma = cx(m.alpha, m.beta);
+    m.nLambda = L / m.lambda;
+  }
+  $("termNote").textContent = note;
+
+  // sampling
+  const nL = m.cutoff ? 2 : m.nLambda;
+  const N = Math.max(600, Math.min(16000, Math.ceil(nL * 64)));
+  m.N = N;
+  const A = n => new Float64Array(n);
+  m.xs = A(N); m.incRe = A(N); m.incIm = A(N); m.refRe = A(N); m.refIm = A(N);
+  m.Vre = A(N); m.Vim = A(N); m.envV = A(N); m.envI = A(N);
+
+  if (m.cutoff) {
+    m.scale = 1;
+    for (let i = 0; i < N; i++) {
+      const x = L * i / (N - 1), v = Math.exp(-m.alphaC * x);
+      m.xs[i] = x; m.incRe[i] = v; m.Vre[i] = v; m.envV[i] = v; m.envI[i] = 0;
+    }
+  } else {
+    const norm = Math.exp(-m.alpha * L);       // incident amplitude at source = 1
+    m.scale = 1 + Math.exp(-2 * m.alpha * L);  // max possible |V|
+    for (let i = 0; i < N; i++) {
+      const x = L * i / (N - 1), d = L - x;     // x from source, d from load
+      const ep = cexp(cx(m.alpha * d, m.beta * d));
+      const inc = cx(ep.re * norm, ep.im * norm);
+      const em = cexp(cx(-m.alpha * d, -m.beta * d));
+      const ref = cmul(m.G, cx(em.re * norm, em.im * norm));
+      m.xs[i] = x;
+      m.incRe[i] = inc.re; m.incIm[i] = inc.im; m.refRe[i] = ref.re; m.refIm[i] = ref.im;
+      m.Vre[i] = inc.re + ref.re; m.Vim[i] = inc.im + ref.im;
+      m.envV[i] = Math.hypot(m.Vre[i], m.Vim[i]);
+      m.envI[i] = Math.hypot(inc.re - ref.re, inc.im - ref.im);
+    }
+    // derived quantities
+    m.Gmag = cabs(m.G);
+    m.vswrL = (1 + m.Gmag) / (1 - m.Gmag);
+    m.Gin = cmul(m.G, cexp(cx(-2 * m.alpha * L, -2 * m.beta * L)));
+    m.GinMag = cabs(m.Gin);
+    m.vswrIn = (1 + m.GinMag) / (1 - m.GinMag);
+    m.Zin = zFromG(m.Gin, m.Z0);
+    let th = carg(m.G); if (th < 0) th += 2 * Math.PI;
+    const half = m.lambda / 2;
+    m.dMax = th / (2 * m.beta);
+    m.dMin = (((th - Math.PI) / (2 * m.beta)) % half + half) % half;
+  }
+  M = m;
+  buildBandCache();
+  renderReadouts();
+  drawSmith();
+}
+function zFromG(G, Z0) {
+  const den = csub(cx(1), G);
+  if (cabs(den) < 1e-9) return null;
+  return cmul(cx(Z0), cdiv(cadd(cx(1), G), den));
+}
+// Γ and Z at distance d from load
+function localAt(d) {
+  const Gd = cmul(M.G, cexp(cx(-2 * M.alpha * d, -2 * M.beta * d)));
+  return { Gd, Z: zFromG(Gd, M.Z0) };
+}
+
+// ---------------------------------------------------------------- readouts
+function renderReadouts() {
+  const m = M, rows = [];
+  const add = (k, v, hl) => rows.push(`<div class="ro${hl ? " hl" : ""}"><div class="k">${k}</div><div class="v">${v}</div></div>`);
+  $("banner").classList.toggle("hidden", !m.cutoff);
+  if (m.cutoff) {
+    $("banner").textContent = `Below TE₁₀ cutoff (${fmtF(m.fc)}): no propagation — field is evanescent, decaying ${fmtN(m.alphaC * NP2DB, 3)} dB/m`;
+    add("Frequency", fmtF(m.f)); add("Cutoff f<sub>c</sub>", fmtF(m.fc)); add("Free-space λ₀", fmtL(m.lambda0));
+    add("Attenuation (evanescent)", fmtN(m.alphaC * NP2DB, 4) + " dB/m"); add("VSWR", "— (no propagating wave)", true);
+    $("readouts").innerHTML = rows.join(""); return;
+  }
+  const deg = th => fmtN(th * 180 / Math.PI, 4) + "°";
+  const RL = m.Gmag < 1e-9 ? "∞" : fmtN(-20 * Math.log10(m.Gmag), 4) + " dB";
+  const ML = m.Gmag >= 1 - 1e-12 ? "∞ (total reflection)" : fmtN(-10 * Math.log10(1 - m.Gmag ** 2), 4) + " dB";
+  add("VSWR at load", fmtVSWR(m.vswrL), true);
+  add("VSWR at input", fmtVSWR(m.vswrIn), true);
+  add("Reflection coeff. Γ<sub>L</sub>", `${fmtN(m.Gmag, 4)} ∠ ${m.Gmag < 1e-12 ? "—" : deg(carg(m.G))}`);
+  add("Return loss", RL);
+  add("Mismatch loss", ML);
+  add("Reflected power", fmtN(m.Gmag ** 2 * 100, 4) + " %");
+  add("Frequency", fmtF(m.f));
+  add("Free-space λ₀", fmtL(m.lambda0));
+  add(m.type === "wg" ? "Guide wavelength λ<sub>g</sub>" : "Wavelength on line λ", fmtL(m.lambda));
+  add("Phase velocity", fmtN(m.vp / C0, 4) + " c");
+  add("Electrical length", `${fmtN(m.nLambda, 4)} λ (${fmtN(m.nLambda * 360, 5)}°)`);
+  add("Line loss (matched)", fmtN(m.alpha * m.L * NP2DB, 4) + " dB");
+  add(m.type === "wg" ? "Z<sub>0</sub> (TE₁₀ wave imp.)" : "Characteristic Z<sub>0</sub>", fmtN(m.Z0, 5) + " Ω");
+  add("Load Z<sub>L</sub>", m.ZL ? fmtZ(m.ZL) : "∞ (open)");
+  add("Input Z<sub>in</sub>", fmtZ(m.Zin));
+  if (m.Gmag > 1e-6) {
+    add("1st V<sub>max</sub> from load", `${fmtL(m.dMax)} (${fmtN(m.dMax / m.lambda, 3)} λ)`);
+    add("1st V<sub>min</sub> from load", `${fmtL(m.dMin)} (${fmtN(m.dMin / m.lambda, 3)} λ)`);
+  } else add("V<sub>max</sub>/V<sub>min</sub>", "flat — no standing wave");
+  if (m.type === "wg") add("Cutoff f<sub>c</sub> (TE₁₀)", fmtF(m.fc));
+  $("readouts").innerHTML = rows.join("");
+}
+
+// ---------------------------------------------------------------- canvas plumbing
+const mainC = $("main"), smithC = $("smith");
+const mctx = mainC.getContext("2d"), sctx = smithC.getContext("2d");
+let MW = 0, MH = 0, SW = 0, SH = 0;
+function fitCanvas(c, ctx) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [r.width, r.height];
+}
+function layout() {
+  [MW, MH] = fitCanvas(mainC, mctx);
+  [SW, SH] = fitCanvas(smithC, sctx);
+  if (M) { buildBandCache(); drawSmith(); }
+}
+new ResizeObserver(layout).observe($("mainWrap"));
+new ResizeObserver(layout).observe($("smithWrap"));
+
+function geom() {
+  const x0 = 78, x1 = MW - 96;
+  const bandTop = 26, bandH = 58;
+  const pTop = bandTop + bandH + 40, pBot = MH - 30;
+  return { x0, x1, bandTop, bandH, bandBot: bandTop + bandH, pTop, pBot, yc: (pTop + pBot) / 2, half: (pBot - pTop) / 2 };
+}
+const xToPx = (x, g) => g.x0 + (x / M.L) * (g.x1 - g.x0);
+
+// per-column sample index ranges for the shaded band
+let bandCols = null;
+function buildBandCache() {
+  if (!M || !MW) return;
+  const g = geom(), n = Math.max(1, Math.floor(g.x1 - g.x0));
+  bandCols = { n, lo: new Int32Array(n), hi: new Int32Array(n), env: new Float64Array(n) };
+  for (let c = 0; c < n; c++) {
+    const lo = Math.floor(c / n * (M.N - 1)), hi = Math.max(lo, Math.floor((c + 1) / n * (M.N - 1)));
+    bandCols.lo[c] = lo; bandCols.hi[c] = hi;
+    let s = 0; for (let i = lo; i <= hi; i++) s += M.envV[i];
+    bandCols.env[c] = s / (hi - lo + 1);
+  }
+}
+
+// colour maps
+const lerp = (a, b, t) => a + (b - a) * t;
+function seqColor(t) {
+  const st = [[11, 22, 48], [31, 79, 160], [63, 182, 201], [242, 204, 96], [255, 246, 213]];
+  t = Math.min(1, Math.max(0, t)) * (st.length - 1);
+  const i = Math.min(st.length - 2, Math.floor(t)), u = t - i, a = st[i], b = st[i + 1];
+  return `rgb(${lerp(a[0], b[0], u) | 0},${lerp(a[1], b[1], u) | 0},${lerp(a[2], b[2], u) | 0})`;
+}
+function divColor(v) {
+  const base = [18, 24, 33], pos = [255, 123, 90], neg = [88, 166, 255];
+  const t = Math.min(1, Math.abs(v)), c = v >= 0 ? pos : neg;
+  return `rgb(${lerp(base[0], c[0], t) | 0},${lerp(base[1], c[1], t) | 0},${lerp(base[2], c[2], t) | 0})`;
+}
+
+// ---------------------------------------------------------------- main drawing
+function drawMain() {
+  if (!M || !MW) return;
+  const ctx = mctx, g = geom(), m = M;
+  ctx.clearRect(0, 0, MW, MH);
+  const cosT = Math.cos(S.phase), sinT = Math.sin(S.phase);
+  const inst = (re, im, i) => re[i] * cosT - im[i] * sinT;   // Re{V e^{jωt}}
+
+  // ---- shaded band (physical line)
+  const mode = $("bandMode").value;
+  if (mode !== "none" && bandCols) {
+    for (let c = 0; c < bandCols.n; c++) {
+      let col;
+      if (mode === "env") col = seqColor(bandCols.env[c] / m.scale);
+      else {
+        const i = (bandCols.lo[c] + bandCols.hi[c]) >> 1;
+        col = divColor(inst(m.Vre, m.Vim, i) / m.scale);
+      }
+      ctx.fillStyle = col;
+      ctx.fillRect(g.x0 + c, g.bandTop, 1.2, g.bandH);
+    }
+  } else { ctx.fillStyle = "#121821"; ctx.fillRect(g.x0, g.bandTop, g.x1 - g.x0, g.bandH); }
+  drawLineBody(ctx, g);
+  drawSource(ctx, g);
+  drawLoad(ctx, g);
+
+  // ---- plot frame
+  ctx.strokeStyle = "#2a333f"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(g.x0, g.yc); ctx.lineTo(g.x1, g.yc); ctx.stroke();
+  ctx.setLineDash([2, 4]);
+  for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(g.x0, g.yc - k * g.half * 0.92); ctx.lineTo(g.x1, g.yc - k * g.half * 0.92); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#8b98a8"; ctx.font = "11px ui-monospace,Menlo,monospace"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.fillText("+" + fmtN(m.scale, 3), g.x0 - 6, g.yc - g.half * 0.92);
+  ctx.fillText("0", g.x0 - 6, g.yc);
+  ctx.fillText("−" + fmtN(m.scale, 3), g.x0 - 6, g.yc + g.half * 0.92);
+  ctx.save(); ctx.translate(14, g.yc); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center";
+  ctx.fillText("V / V⁺", 0, 0); ctx.restore();
+
+  // ---- λ/4 markers measured from load
+  if ($("showGrid").checked && !m.cutoff) {
+    const q = m.lambda / 4, pxPerQ = q / m.L * (g.x1 - g.x0);
+    if (pxPerQ > 5) {
+      ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      const labelEvery = Math.max(1, Math.ceil(34 / pxPerQ));
+      for (let k = 0; k * q <= m.L + 1e-12; k++) {
+        const px = xToPx(m.L - k * q, g);
+        ctx.strokeStyle = k % 2 ? "rgba(120,135,155,.18)" : "rgba(120,135,155,.32)";
+        ctx.beginPath(); ctx.moveTo(px, g.pTop - 4); ctx.lineTo(px, g.pBot); ctx.stroke();
+        if (k % labelEvery === 0) { ctx.fillStyle = "#6f7c8d"; ctx.fillText(qLabel(k), px, g.pTop - 6); }
+      }
+    } else {
+      ctx.fillStyle = "#6f7c8d"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+      ctx.fillText(`${fmtN(m.nLambda, 3)} λ — too dense for λ/4 markers`, g.x0, g.pTop - 6);
+    }
+  }
+  // x axis labels
+  ctx.fillStyle = "#8b98a8"; ctx.textBaseline = "top"; ctx.textAlign = "left";
+  ctx.fillText("source  (d = " + fmtL(m.L) + ")", g.x0, g.pBot + 8);
+  ctx.textAlign = "right"; ctx.fillText("load  (d = 0)", g.x1, g.pBot + 8);
+  ctx.textAlign = "center"; ctx.fillText("distance from load d →", (g.x0 + g.x1) / 2, g.pBot + 8);
+
+  const amp = g.half * 0.92 / m.scale;
+  const N = m.N;
+  const path = (fn, color, w, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) { const px = xToPx(m.xs[i], g), py = g.yc - fn(i) * amp; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  ctx.save(); ctx.beginPath(); ctx.rect(g.x0, g.pTop - 2, g.x1 - g.x0, g.pBot - g.pTop + 4); ctx.clip();
+  if ($("showEnv").checked) {
+    ctx.fillStyle = "rgba(214,221,230,.06)";
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) { const px = xToPx(m.xs[i], g); i ? ctx.lineTo(px, g.yc - m.envV[i] * amp) : ctx.moveTo(px, g.yc - m.envV[i] * amp); }
+    for (let i = N - 1; i >= 0; i--) ctx.lineTo(xToPx(m.xs[i], g), g.yc + m.envV[i] * amp);
+    ctx.fill();
+  }
+  if ($("showCur").checked && !m.cutoff) { path(i => m.envI[i], "#7ee787", 1.5, [6, 4]); path(i => -m.envI[i], "#7ee787", 1.5, [6, 4]); }
+  if ($("showEnv").checked) { path(i => m.envV[i], "#d6dde6", 1.6); path(i => -m.envV[i], "#d6dde6", 1.6); }
+  if ($("showInc").checked) path(i => inst(m.incRe, m.incIm, i), "rgba(88,166,255,.85)", 1.3);
+  if ($("showRef").checked && !m.cutoff) path(i => inst(m.refRe, m.refIm, i), "rgba(255,123,114,.85)", 1.3);
+  if ($("showTot").checked) path(i => inst(m.Vre, m.Vim, i), "#f2cc60", 2.4);
+
+  // Vmin / Vmax markers on axis (only when resolvable)
+  if (!m.cutoff && m.Gmag > 1e-3 && m.lambda / 2 / m.L * (g.x1 - g.x0) > 14) {
+    for (let d = m.dMin; d <= m.L + 1e-12; d += m.lambda / 2) tri(ctx, xToPx(m.L - d, g), g.pBot, "#ff7b72");
+    for (let d = m.dMax; d <= m.L + 1e-12; d += m.lambda / 2) tri(ctx, xToPx(m.L - d, g), g.pBot, "#f2cc60");
+  }
+  ctx.restore();
+
+  // ---- hover probe
+  const tip = $("tip");
+  if (S.hoverX != null && S.hoverX >= g.x0 && S.hoverX <= g.x1) {
+    const x = (S.hoverX - g.x0) / (g.x1 - g.x0) * m.L, d = m.L - x;
+    const i = Math.round(x / m.L * (N - 1));
+    ctx.strokeStyle = "rgba(196,167,255,.7)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(S.hoverX, g.bandTop); ctx.lineTo(S.hoverX, g.pBot); ctx.stroke();
+    let txt;
+    if (m.cutoff) txt = `d from load  ${fmtL(d)}\n|E| (rel.)   ${fmtN(m.envV[i], 4)}`;
+    else {
+      const loc = localAt(d), gm = cabs(loc.Gd);
+      txt = `d from load  ${fmtL(d)}  (${fmtN(d / m.lambda, 4)} λ)\n` +
+            `|V|          ${fmtN(m.envV[i], 4)}\n|I|·Z₀       ${fmtN(m.envI[i], 4)}\n` +
+            `Z(d)         ${fmtZ(loc.Z)}\nΓ(d)         ${fmtN(gm, 3)} ∠ ${gm < 1e-9 ? "—" : fmtN(carg(loc.Gd) * 180 / Math.PI, 4) + "°"}\n` +
+            `VSWR(d)      ${fmtVSWR((1 + gm) / (1 - gm))}`;
+      S.hoverD = d;
+    }
+    tip.textContent = txt; tip.style.display = "block";
+    const tw = tip.offsetWidth, left = S.hoverX + 14 + tw > MW ? S.hoverX - 14 - tw : S.hoverX + 14;
+    tip.style.left = left + "px"; tip.style.top = (g.pTop + 6) + "px";
+  } else { tip.style.display = "none"; S.hoverD = null; }
+}
+function tri(ctx, x, y, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.fill(); }
+function qLabel(k) {
+  if (k === 0) return "0";
+  const n = k % 4 === 0 ? k / 4 : k % 2 === 0 ? k / 2 : k, den = k % 4 === 0 ? 1 : k % 2 === 0 ? 2 : 4;
+  return (n === 1 ? "" : n) + "λ" + (den > 1 ? "/" + den : "");
+}
+
+function drawLineBody(ctx, g) {
+  const t = M.type, { x0, x1, bandTop: T, bandBot: B } = g, mid = (T + B) / 2;
+  if (t === "coax") {
+    ctx.fillStyle = "#9aa6b5"; ctx.fillRect(x0, T - 5, x1 - x0, 5); ctx.fillRect(x0, B, x1 - x0, 5);   // shield
+    ctx.fillStyle = "#4c5563"; ctx.fillRect(x0, T - 8, x1 - x0, 3); ctx.fillRect(x0, B + 5, x1 - x0, 3); // jacket
+    ctx.fillStyle = "#d08b4c"; ctx.fillRect(x0, mid - 3, x1 - x0, 6);                                    // centre conductor
+  } else if (t === "twin") {
+    ctx.fillStyle = "#d08b4c"; ctx.fillRect(x0, T - 3, x1 - x0, 4); ctx.fillRect(x0, B - 1, x1 - x0, 4);
+    ctx.fillStyle = "rgba(160,170,185,.35)";
+    for (let x = x0 + 20; x < x1; x += 46) ctx.fillRect(x, T, 4, B - T);
+  } else {
+    ctx.fillStyle = "#9aa6b5"; ctx.fillRect(x0, T - 7, x1 - x0, 7); ctx.fillRect(x0, B, x1 - x0, 7);
+    ctx.fillStyle = "#c0c9d4"; ctx.fillRect(x0, T - 7, 6, B - T + 14);   // flange
+  }
+}
+function wire(ctx, pts, col = "#d08b4c", w = 2) {
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+}
+function drawSource(ctx, g) {
+  const cxp = g.x0 - 40, cy = (g.bandTop + g.bandBot) / 2, r = 15;
+  const top = M.type === "coax" ? cy : g.bandTop - 1, bot = g.bandBot + (M.type === "twin" ? 1 : 3);
+  if (M.type !== "wg") {
+    wire(ctx, [[g.x0, top], [cxp + 22, top], [cxp + 22, cy - r + 2]]);
+    wire(ctx, [[g.x0, bot], [cxp - 22, bot], [cxp - 22, cy + r - 2]]);
+    wire(ctx, [[cxp + 22, cy - r + 2], [cxp, cy - r]]); wire(ctx, [[cxp - 22, cy + r - 2], [cxp, cy + r]]);
+  }
+  ctx.fillStyle = "#141a22"; ctx.strokeStyle = "#c4a7ff"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cxp, cy, r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i <= 20; i++) { const u = i / 20; const px = cxp - 9 + u * 18, py = cy - Math.sin(u * 2 * Math.PI + S.phase) * 5; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+  ctx.stroke();
+  ctx.fillStyle = "#8b98a8"; ctx.font = "11px ui-sans-serif,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText("Source", cxp, g.bandBot + 14);
+}
+function drawLoad(ctx, g) {
+  const t = M.type, term = M.term, { x1, bandTop: T, bandBot: B } = g, mid = (T + B) / 2, xl = x1 + 34;
+  let label = { short: "Short", open: "Open", matched: "Matched", r: "R load", z: "Z load", ant: "Antenna" }[term];
+  if (M.ZL && (term === "r" || term === "z")) label = fmtZ(M.ZL).replace(" Ω", "Ω");
+  ctx.lineWidth = 2;
+  if (t === "wg") {
+    if (term === "short") { ctx.fillStyle = "#c0c9d4"; ctx.fillRect(x1 - 1, T - 7, 8, B - T + 14); }
+    else if (term === "open" || term === "ant") {
+      if (term === "ant") { ctx.fillStyle = "#9aa6b5"; ctx.beginPath(); ctx.moveTo(x1, T - 7); ctx.lineTo(x1 + 40, T - 22); ctx.lineTo(x1 + 40, T - 16); ctx.lineTo(x1, T); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x1, B + 7); ctx.lineTo(x1 + 40, B + 22); ctx.lineTo(x1 + 40, B + 16); ctx.lineTo(x1, B); ctx.fill(); label = "Horn"; }
+      radArcs(ctx, x1 + (term === "ant" ? 44 : 8), mid);
+    } else {
+      ctx.fillStyle = "#3a3a46"; ctx.beginPath(); ctx.moveTo(x1, T); ctx.lineTo(x1 - 46, mid); ctx.lineTo(x1, B); ctx.fill();
+      ctx.fillStyle = "#c0c9d4"; ctx.fillRect(x1 - 1, T - 7, 6, B - T + 14);
+    }
+  } else {
+    const a = t === "coax" ? mid : T - 1, b = B + (t === "twin" ? 1 : 3);
+    const top = T + 6, bot = B - 6;
+    if (term === "ant") {
+      wire(ctx, [[x1, a], [xl, a], [xl, T - 22]], "#d08b4c", 2.5);
+      wire(ctx, [[x1, b], [xl, b], [xl, B + 22]], "#d08b4c", 2.5);
+      radArcs(ctx, xl + 6, mid);
+    } else {
+      wire(ctx, [[x1, a], [xl, a], [xl, top]]); wire(ctx, [[x1, b], [xl, b], [xl, bot]]);
+      if (term === "short") wire(ctx, [[xl, top], [xl, bot]], "#d08b4c", 3);
+      else if (term === "open") { ctx.fillStyle = "#d08b4c"; ctx.beginPath(); ctx.arc(xl, top, 3, 0, 7); ctx.arc(xl, bot, 3, 0, 7); ctx.fill(); }
+      else {
+        const pts = [[xl, top]], n = 6, h = (bot - top) / (n + 1);
+        for (let k = 0; k < n; k++) pts.push([xl + (k % 2 ? -7 : 7), top + h * (k + 1)]);
+        pts.push([xl, bot]); wire(ctx, pts, "#e6edf3", 1.8);
+        if (term === "z") { ctx.strokeStyle = "#c4a7ff"; ctx.strokeRect(xl - 12, top - 4, 24, bot - top + 8); }
+      }
+    }
+  }
+  ctx.fillStyle = "#8b98a8"; ctx.font = "11px ui-sans-serif,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText(label, Math.min(xl, MW - ctx.measureText(label).width / 2 - 4), B + 24);
+}
+function radArcs(ctx, x, y) {
+  ctx.lineWidth = 1.5;
+  for (let k = 0; k < 3; k++) {
+    const r = 8 + k * 7 + ((S.phase / (2 * Math.PI)) % 1) * 7;
+    ctx.strokeStyle = `rgba(196,167,255,${0.7 - k * 0.2})`;
+    ctx.beginPath(); ctx.arc(x, y, r, -0.6, 0.6); ctx.stroke();
+  }
+}
+
+// ---------------------------------------------------------------- Smith chart
+function drawSmith() {
+  if (!M || !SW) return;
+  const ctx = sctx; ctx.clearRect(0, 0, SW, SH);
+  const R = Math.min(SW, SH - 24) / 2 - 16, ox = SW / 2, oy = (SH + 18) / 2;
+  const P = G => [ox + G.re * R, oy - G.im * R];
+  ctx.save();
+  ctx.beginPath(); ctx.arc(ox, oy, R, 0, 2 * Math.PI); ctx.fillStyle = "#10151c"; ctx.fill(); ctx.clip();
+  ctx.strokeStyle = "rgba(139,152,168,.28)"; ctx.lineWidth = 1;
+  for (const r of [0.2, 0.5, 1, 2, 5]) { ctx.beginPath(); ctx.arc(ox + R * r / (1 + r), oy, R / (1 + r), 0, 2 * Math.PI); ctx.stroke(); }
+  for (const x of [0.2, 0.5, 1, 2, 5]) for (const s of [1, -1]) { ctx.beginPath(); ctx.arc(ox + R, oy - s * R / x, R / x, 0, 2 * Math.PI); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(ox - R, oy); ctx.lineTo(ox + R, oy); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = "rgba(139,152,168,.6)"; ctx.beginPath(); ctx.arc(ox, oy, R, 0, 2 * Math.PI); ctx.stroke();
+  ctx.fillStyle = "#6f7c8d"; ctx.font = "10px ui-monospace,Menlo,monospace"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const r of [0, 0.2, 0.5, 1, 2, 5]) ctx.fillText(String(r), ox + R * (r - 1) / (r + 1), oy + 2);
+  ctx.textAlign = "left"; ctx.fillText("short", ox - R + 4, oy + 14); ctx.textAlign = "right"; ctx.fillText("open", ox + R - 4, oy + 14);
+  if (M.cutoff) { ctx.fillStyle = "#ffb454"; ctx.textAlign = "center"; ctx.fillText("below cutoff", ox, oy - 30); return; }
+
+  // constant-VSWR circle
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(242,204,96,.5)";
+  ctx.beginPath(); ctx.arc(ox, oy, R * M.Gmag, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+  // trajectory load → source (clockwise = toward generator)
+  const steps = Math.min(4000, Math.max(200, Math.ceil(M.nLambda * 200)));
+  ctx.strokeStyle = "#c4a7ff"; ctx.lineWidth = 2; ctx.beginPath();
+  for (let k = 0; k <= steps; k++) { const p = P(localAt(M.L * k / steps).Gd); k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+  ctx.stroke();
+  const dot = (G, col, lbl, dy = -8) => { const p = P(G); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.fill();
+    if (lbl) { ctx.font = "11px ui-sans-serif,sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; const w = ctx.measureText(lbl).width; ctx.fillText(lbl, p[0] + 8 + w > SW - 4 ? p[0] - 8 - w : p[0] + 8, p[1] + dy); } };
+  dot(M.G, "#ff7b72", "Load"); dot(M.Gin, "#f2cc60", "Input", 10);
+  if (S.hoverD != null) dot(localAt(S.hoverD).Gd, "#7ee787");
+  ctx.fillStyle = "#8b98a8"; ctx.font = "11px ui-monospace,Menlo,monospace"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+  ctx.fillText(`|Γ| = ${fmtN(M.Gmag, 3)}  VSWR ${fmtVSWR(M.vswrL)}`, SW - 10, SH - 6);
+}
+
+// ---------------------------------------------------------------- events
+$("lineType").addEventListener("change", setLineType);
+$("preset").addEventListener("change", () => { applyPreset(); recompute(); });
+["z0", "vf"].forEach(id => $(id).addEventListener("input", () => { $("preset").value = TL_PRESETS[$("lineType").value].length - 1; recompute(); }));
+$("wgPreset").addEventListener("change", () => { const p = WG_PRESETS[+$("wgPreset").value]; if (p[1]) $("wgA").value = p[1]; recompute(); });
+$("wgA").addEventListener("input", () => { $("wgPreset").value = WG_PRESETS.length - 1; recompute(); });
+["loss", "rL", "xL", "antF0", "antRr"].forEach(id => $(id).addEventListener("input", recompute));
+$("term").addEventListener("change", () => { if ($("term").value === "ant") $("antF0").value = +(S.f / 1e6).toPrecision(6); setTerm(); });
+$("antTune").addEventListener("click", () => { $("antF0").value = +(S.f / 1e6).toPrecision(6); recompute(); });
+
+$("freqNum").addEventListener("input", () => { const v = +$("freqNum").value * +$("freqUnit").value; if (v > 0) { S.f = v; $("freqSlider").value = Math.round(1000 * Math.log10(S.f / F_MIN) / Math.log10(F_MAX / F_MIN)); recompute(); } });
+$("freqUnit").addEventListener("change", () => syncFreqUI(true));
+$("freqSlider").addEventListener("input", () => { S.f = +(F_MIN * Math.pow(F_MAX / F_MIN, $("freqSlider").value / 1000)).toPrecision(4); syncFreqUI(); recompute(); });
+$("lenNum").addEventListener("input", () => { const v = +$("lenNum").value * +$("lenUnit").value; if (v > 0) { S.L = v; $("lenSlider").value = Math.round(1000 * Math.log10(S.L / L_MIN) / Math.log10(L_MAX / L_MIN)); recompute(); } });
+$("lenUnit").addEventListener("change", () => syncLenUI(true));
+$("lenSlider").addEventListener("input", () => { S.L = +(L_MIN * Math.pow(L_MAX / L_MIN, $("lenSlider").value / 1000)).toPrecision(4); syncLenUI(); recompute(); });
+$("lenBtns").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || !M || M.cutoff) return;
+  const q = M.lambda / 4;
+  if (b.dataset.q) S.L = q * +b.dataset.q;
+  else S.L = Math.max(L_MIN, S.L + q * +b.dataset.d);
+  syncLenUI(); recompute();
+});
+$("playBtn").addEventListener("click", () => { S.playing = !S.playing; $("playBtn").textContent = S.playing ? "Pause" : "Play"; });
+mainC.addEventListener("mousemove", e => { S.hoverX = e.clientX - mainC.getBoundingClientRect().left; if (!S.playing) { drawMain(); drawSmith(); } });
+mainC.addEventListener("mouseleave", () => { S.hoverX = null; S.hoverD = null; drawSmith(); if (!S.playing) drawMain(); });
+["showInc", "showRef", "showTot", "showEnv", "showCur", "showGrid", "bandMode"].forEach(id => $(id).addEventListener("change", () => drawMain()));
+
+// ---------------------------------------------------------------- animation loop
+let last = performance.now(), hadHover = false;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S.playing) S.phase = (S.phase + dt * 2 * Math.PI * +$("speed").value) % (2 * Math.PI);
+  drawMain();
+  if (S.hoverD != null || hadHover) drawSmith();
+  hadHover = S.hoverD != null;
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- init
+fillPresets();
+syncFreqUI(); syncLenUI();
+layout();
+recompute();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
