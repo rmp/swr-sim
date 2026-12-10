@@ -2,6 +2,10 @@
 
 An interactive, single-page simulator that shows standing waves and SWR on a transmission line: coaxial cable, twin-lead / ladder line, or rectangular waveguide. It is plain HTML and JavaScript with no dependencies or build step.
 
+## Published
+
+This tool is published at https://rmp.github.io/swr-sim/
+
 ## Running
 
 Open `index.html` in any modern browser.
